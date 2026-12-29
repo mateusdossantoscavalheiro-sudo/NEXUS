@@ -1,0 +1,11 @@
+# NEXUS Standardized Customer Order v1 - High-Priority Split Sample
+ORDER_ID=PED-2026-0099
+CUSTOMER=Metallbau Nord GmbH
+SKU=PART-C300
+RECIPE_CODE=REC-EST-01
+QUANTITY=30
+PRIORITY=1
+DUE_DATE=2026-12-31T12:00:00Z
+SPLIT_POLICY=FORCE_SPLIT
+MAX_REWORK_CYCLES=2
+NOTES=Stamped chassis brackets requiring tight dimensional inspection

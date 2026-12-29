@@ -1,0 +1,11 @@
+# NEXUS Live Integration Smoke-Test Order (fast 4-piece drilling run on PRAXIS)
+ORDER_ID=PED-2026-LIVE
+CUSTOMER=Viraldi Live Validation
+SKU=PART-A100
+RECIPE_CODE=REC-FUR-01
+QUANTITY=4
+PRIORITY=1
+DUE_DATE=2026-12-31T20:00:00Z
+SPLIT_POLICY=SINGLE
+MAX_REWORK_CYCLES=2
+NOTES=Fast end-to-end validation order across VIGILIA, PRAXIS, and NEXUS

@@ -1,0 +1,11 @@
+# NEXUS Multi-Process Demo — Order B (Stamping: 12 pcs on Press cell)
+ORDER_ID=PED-2026-M02
+CUSTOMER=Viraldi Multi-Line Demo
+SKU=PART-C300
+RECIPE_CODE=REC-EST-01
+QUANTITY=12
+PRIORITY=1
+DUE_DATE=2026-12-31T18:00:00Z
+SPLIT_POLICY=SINGLE
+MAX_REWORK_CYCLES=2
+NOTES=Concurrent stamping batch (12 pcs) paired with drilling order PED-2026-M01

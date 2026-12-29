@@ -1,0 +1,11 @@
+# NEXUS Standardized Customer Order v1
+ORDER_ID=PED-2026-0042
+CUSTOMER=Viraldi Automotive
+SKU=PART-A100
+RECIPE_CODE=REC-FUR-01
+QUANTITY=20
+PRIORITY=1
+DUE_DATE=2026-12-30T18:00:00Z
+SPLIT_POLICY=AUTO
+MAX_REWORK_CYCLES=3
+NOTES=Urgent drilling batch for stamping assembly line

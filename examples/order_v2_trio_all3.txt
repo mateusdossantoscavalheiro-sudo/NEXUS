@@ -1,0 +1,9 @@
+# NEXUS Standardized Customer Order v2 — Multi-Process (All 3 PRAXIS Cells!)
+ORDER_ID=PED-2026-TRIO
+CUSTOMER=Viraldi Integrated Line
+PRIORITY=1
+DUE_DATE=2026-12-31T20:00:00Z
+SPLIT_POLICY=SINGLE
+MAX_REWORK_CYCLES=2
+ITEMS=PART-A100:REC-FUR-01:8, PART-B200:REC-USI-01:6, PART-C300:REC-EST-01:12
+NOTES=Single customer order executing drilling (8), machining (6), and stamping (12) simultaneously

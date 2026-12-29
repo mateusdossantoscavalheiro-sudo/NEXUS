@@ -1,0 +1,424 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>NEXUS — Level 4 Order Orchestrator &amp; APS</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23f59e0b'/%3E%3Cpath d='M9 23V9l14 14V9' fill='none' stroke='%23120d03' stroke-width='3' stroke-linecap='square'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <!-- ═══ SPLIT-SCREEN AUTH GATE ═══ -->
+  <section id="authScreen" class="auth-screen">
+    <aside class="auth-hero">
+      <div class="brand">
+        <div class="brand-mark">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="square">
+            <path d="M5 19V5l14 14V5"></path>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-name">NEXUS</div>
+          <div class="brand-sub">Level 4 · APS Console</div>
+        </div>
+      </div>
+
+      <div class="auth-hero-body">
+        <div class="hero-kicker">ISA-95 · IEC 62264 Closed-Loop</div>
+        <h2>From customer order to verified fulfillment receipt.</h2>
+        <p>Ingest standardized <span class="mono">.txt</span> orders, consult plant health telemetry in read-only mode, split batches against risk, and orchestrate automated rework loops across the cell.</p>
+
+        <div class="pyramid-strip">
+          <div class="pyramid-row active"><span>LEVEL 4 · NEXUS</span><span>APS &amp; ORDERS · :8050</span></div>
+          <div class="pyramid-row"><span>LEVEL 3 · PRAXIS</span><span>MES EXECUTION · :8003</span></div>
+          <div class="pyramid-row"><span>LEVEL 2/3 · VIGILIA</span><span>UNS TELEMETRY · :8000</span></div>
+        </div>
+      </div>
+
+      <div class="muted mono" style="font-size:10.5px">Viraldi Ecosystem · Hardened Session Gateway</div>
+    </aside>
+
+    <div class="auth-pane">
+      <div class="auth-pane-top">
+        <select class="lang-select" data-lang-select aria-label="Language">
+          <option value="en">EN</option>
+          <option value="pt-BR">PT-BR</option>
+          <option value="de">DE</option>
+          <option value="es">ES</option>
+        </select>
+        <button class="btn btn-icon" data-theme-toggle type="button">Light</button>
+      </div>
+
+      <div class="auth-form-wrap">
+        <div id="authEyebrow" class="eyebrow" data-i18n="auth.login_eyebrow">SECURE COMMAND GATEWAY · ARGON2ID</div>
+        <h1 id="authTitle" data-i18n="auth.login_title">Sign In to NEXUS</h1>
+        <p id="authDesc" class="desc" data-i18n="auth.login_desc">Authenticate to orchestrate customer orders.</p>
+
+        <form id="authForm">
+          <div class="field">
+            <label for="authUsername" data-i18n="auth.username">Username</label>
+            <input id="authUsername" type="text" autocomplete="username" required />
+          </div>
+          <div class="field">
+            <label for="authPassword" data-i18n="auth.password">Password</label>
+            <input id="authPassword" type="password" autocomplete="current-password" required />
+          </div>
+          <button id="authSubmitBtn" type="submit" class="btn btn-primary btn-block" data-i18n="auth.login_btn">Authenticate</button>
+        </form>
+
+        <div id="authBanner" class="banner hidden"></div>
+      </div>
+
+      <div class="auth-foot">
+        <span>Argon2id</span>
+        <span>SHA-256 · SQLite WAL</span>
+        <span>5 req/min</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══ AUTHENTICATED APP (LEFT SIDEBAR + SLIM TOPBAR) ═══ -->
+  <div id="appScreen" class="app-layout hidden">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="square">
+            <path d="M5 19V5l14 14V5"></path>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-name">NEXUS</div>
+          <div class="brand-sub">ISA-95 · Level 4</div>
+        </div>
+      </div>
+
+      <div>
+        <div class="sidebar-section-label">Workspace</div>
+        <nav class="sidebar-nav" role="navigation">
+          <button class="nav-item active" data-tab="command" type="button">
+            <span class="nav-item-left">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect></svg>
+              <span data-i18n="tab.command">Overview</span>
+            </span>
+            <span id="navCountOrders" class="nav-count">0</span>
+          </button>
+
+          <button class="nav-item" data-tab="intake" type="button">
+            <span class="nav-item-left">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 16V4m0 0l-4 4m4-4l4 4M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3"></path></svg>
+              <span data-i18n="intake.title">Order Intake</span>
+            </span>
+            <span class="nav-count">.txt</span>
+          </button>
+
+          <button class="nav-item" data-tab="tracker" type="button">
+            <span class="nav-item-left">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 7h10M3 12h16M3 17h7"></path></svg>
+              <span data-i18n="tab.tracker">Batch &amp; Gantt</span>
+            </span>
+            <span id="navCountActive" class="nav-count">0</span>
+          </button>
+
+          <button class="nav-item" data-tab="vigilia" type="button">
+            <span class="nav-item-left">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 12h4l3-7 4 14 3-7h4"></path></svg>
+              <span data-i18n="tab.vigilia">VIGILIA Link</span>
+            </span>
+          </button>
+
+          <button class="nav-item" data-tab="receipts" type="button">
+            <span class="nav-item-left">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3z"></path><path d="M9 8h6M9 12h6"></path></svg>
+              <span data-i18n="tab.receipts">Receipts</span>
+            </span>
+            <span id="navCountReceipts" class="nav-count">0</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="sidebar-spacer"></div>
+
+      <div class="link-status-box">
+        <div class="link-row">
+          <span class="link-left"><span id="vigDot" class="link-dot warn"></span>VIGILIA :8000</span>
+          <strong id="vigLinkText">FALLBACK</strong>
+        </div>
+        <div class="link-row">
+          <span class="link-left"><span id="prxDot" class="link-dot info"></span>PRAXIS :8003</span>
+          <strong id="prxLinkText">MOCK</strong>
+        </div>
+      </div>
+
+      <div class="user-box">
+        <div id="userAvatar" class="user-avatar">AD</div>
+        <div class="user-meta">
+          <div id="userName" class="user-name">—</div>
+          <div id="userRole" class="user-role">—</div>
+        </div>
+        <button id="logoutBtn" class="btn btn-icon" type="button" title="Sign Out">↪</button>
+      </div>
+    </aside>
+
+    <div class="main-col">
+      <header class="slim-topbar">
+        <div class="breadcrumb">
+          <span class="root">NEXUS</span>
+          <span class="slash">/</span>
+          <span id="pageTitle" data-i18n="tab.command">Overview</span>
+        </div>
+        <div class="topbar-tools">
+          <span id="liveClock" class="clock-chip">--:--:-- UTC</span>
+          <select class="lang-select" data-lang-select aria-label="Language">
+            <option value="en">EN</option>
+            <option value="pt-BR">PT-BR</option>
+            <option value="de">DE</option>
+            <option value="es">ES</option>
+          </select>
+          <button class="btn btn-icon" data-theme-toggle type="button">Light</button>
+          <button id="refreshBtn" class="btn btn-icon" type="button" data-i18n="action.refresh">Refresh</button>
+        </div>
+      </header>
+
+      <main class="content-stage">
+        <!-- VIEW 1 · OVERVIEW (Editorial Metric Strip + Kanban Board + Order Queue) -->
+        <section id="panel-command" class="view-panel">
+          <div id="metricStrip" class="metric-strip"></div>
+
+          <div class="panel-head" style="margin-bottom:10px">
+            <div class="panel-title">Order Lifecycle Board</div>
+            <div class="row-actions">
+              <span id="readonlyHint" class="badge badge-queued hidden" data-i18n="readonly.hint">Read-only role</span>
+              <button id="quickIntakeBtn" class="btn btn-primary btn-sm" type="button">+ New .txt Order</button>
+            </div>
+          </div>
+          <div id="kanbanBoard" class="kanban-grid"></div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <div class="panel-title" data-i18n="orders.title">Customer Order Queue</div>
+            </div>
+            <div class="toolbar">
+              <input id="orderSearch" class="search-input" type="search" data-i18n-placeholder="orders.search_placeholder" placeholder="Filter by ORDER_ID, customer, or SKU..." />
+              <div class="chips">
+                <button class="chip active" data-status-filter="ALL" type="button" data-i18n="filter.all">All</button>
+                <button class="chip" data-status-filter="PLANNED" type="button" data-i18n="status.PLANNED">PLANNED</button>
+                <button class="chip" data-status-filter="IN_PRODUCTION" type="button" data-i18n="status.IN_PRODUCTION">IN PROD</button>
+                <button class="chip" data-status-filter="REWORKING" type="button" data-i18n="status.REWORKING">REWORK</button>
+                <button class="chip" data-status-filter="COMPLETED" type="button" data-i18n="status.COMPLETED">DONE</button>
+                <button class="chip" data-status-filter="HOLD_QUALITY_ALERT" type="button" data-i18n="status.HOLD_QUALITY_ALERT">HOLD</button>
+                <button class="chip" data-status-filter="CANCELLED" type="button" data-i18n="status.CANCELLED">CANCELLED</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th data-i18n="orders.col_order">Order / Customer</th>
+                    <th data-i18n="orders.col_recipe">SKU / Recipe</th>
+                    <th data-i18n="orders.col_progress">OK / Target</th>
+                    <th data-i18n="orders.col_risk">VIGILIA</th>
+                    <th data-i18n="orders.col_ops">OPs</th>
+                    <th data-i18n="orders.col_status">Status</th>
+                    <th data-i18n="orders.col_actions">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="ordersTableBody"></tbody>
+              </table>
+            </div>
+            <div id="ordersPagination" class="pagination-bar hidden"></div>
+          </div>
+        </section>
+
+        <!-- VIEW 2 · ORDER INTAKE STUDIO -->
+        <section id="panel-intake" class="view-panel hidden">
+          <div class="intake-grid">
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <div class="panel-title" data-i18n="intake.title">Order Intake (.txt Contract v1)</div>
+                  <div class="panel-sub" data-i18n="intake.subtitle">Upload a standardized KEY=VALUE order file.</div>
+                </div>
+              </div>
+
+              <div id="dropzone" class="dropzone">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.9">
+                  <path d="M12 16V4m0 0l-4 4m4-4l4 4M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3"></path>
+                </svg>
+                <div class="dropzone-title" data-i18n="intake.drop_title">Drop .txt Customer Order Here</div>
+                <div class="dropzone-hint" data-i18n="intake.drop_hint">or click to browse · UTF-8 · max 64 KB</div>
+                <input id="txtFileInput" type="file" accept=".txt,text/plain" class="hidden" />
+              </div>
+
+              <div class="preset-row">
+                <button id="presetUrgentBtn" class="btn btn-sm" type="button" data-i18n="intake.preset_urgent">Sample: Urgent 20 pcs</button>
+                <button id="presetSplitBtn" class="btn btn-sm" type="button" data-i18n="intake.preset_split">Sample: Force Split 30 pcs</button>
+                <button id="presetTrioBtn" class="btn btn-primary btn-sm" type="button" data-i18n="intake.preset_trio">Sample: v2 Trio (3 Processes)</button>
+              </div>
+
+              <div class="field">
+                <label for="orderEditor" data-i18n="intake.editor_label">Raw Order Payload</label>
+                <textarea id="orderEditor" rows="13" spellcheck="false"></textarea>
+              </div>
+
+              <button id="intakeSubmitBtn" class="btn btn-primary btn-block" type="button" data-i18n="intake.submit_btn">Validate &amp; Create Plan</button>
+              <div id="intakeBanner" class="banner hidden"></div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <div class="panel-title">Live Contract Preview</div>
+                  <div class="panel-sub">Instant client-side parse before server validation</div>
+                </div>
+              </div>
+              <div id="contractPreview" class="preview-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 3 · BATCH & GANTT TRACKER -->
+        <section id="panel-tracker" class="view-panel hidden">
+          <div class="tracker-grid">
+            <div class="panel">
+              <div class="panel-head"><div class="panel-title" data-i18n="tracker.select_order">Select Customer Order</div></div>
+              <div id="trackerOrderList" class="order-list"></div>
+            </div>
+            <div id="trackerDetail" class="detail-stack"></div>
+          </div>
+        </section>
+
+        <!-- VIEW 4 · VIGILIA READ-ONLY LINK -->
+        <section id="panel-vigilia" class="view-panel hidden">
+          <div class="panel" style="margin-bottom:16px">
+            <div class="panel-head">
+              <div>
+                <div class="panel-title" data-i18n="vigilia.title">Read-Only Plant Health Context</div>
+                <div class="panel-sub" data-i18n="vigilia.desc">NEXUS consults VIGILIA's reference assets before planning.</div>
+              </div>
+              <button id="vigiliaRefreshBtn" class="btn btn-sm" type="button" data-i18n="action.refresh">Refresh</button>
+            </div>
+            <div id="vigiliaSummaryBox"></div>
+          </div>
+
+          <div id="vigiliaAssetGrid" class="asset-grid"></div>
+
+          <div class="panel">
+            <div class="panel-head"><div class="panel-title" data-i18n="vigilia.rules_title">Deterministic Split Rules</div></div>
+            <div class="rule-grid">
+              <div class="rule-item" data-i18n="vigilia.rule_high">HIGH RISK: max 10 pcs/OP</div>
+              <div class="rule-item" data-i18n="vigilia.rule_nominal">NOMINAL RISK: ≤ 15 single, > 15 balanced</div>
+              <div class="rule-item" data-i18n="vigilia.rule_single">SINGLE: always 1 OP</div>
+              <div class="rule-item" data-i18n="vigilia.rule_force">FORCE_SPLIT: max 10 pcs/OP</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 5 · RECEIPTS & AUDIT -->
+        <section id="panel-receipts" class="view-panel hidden">
+          <div class="panel" style="margin-bottom:16px">
+            <div class="panel-head"><div class="panel-title" data-i18n="receipts.title">Immutable Fulfillment Receipts</div></div>
+            <div id="receiptGrid" class="receipt-grid"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head"><div class="panel-title" data-i18n="audit.title">Security &amp; Orchestration Audit Log</div></div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th data-i18n="audit.col_time">Timestamp (UTC)</th>
+                    <th data-i18n="audit.col_user">Actor</th>
+                    <th data-i18n="audit.col_action">Action</th>
+                    <th data-i18n="audit.col_target">Target</th>
+                    <th data-i18n="audit.col_details">Details</th>
+                  </tr>
+                </thead>
+                <tbody id="auditTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- ═══ RECEIPT MODAL ═══ -->
+  <div id="receiptModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal">
+      <div class="panel-head">
+        <div id="receiptModalTitle" class="panel-title mono">RCP-</div>
+        <div class="row-actions">
+          <button id="receiptToggleJson" class="btn btn-sm" type="button" data-i18n="action.json">Raw JSON</button>
+          <a id="receiptPrintLink" class="btn btn-primary btn-sm" href="#" target="_blank" rel="noopener" data-i18n="action.print">Print / PDF</a>
+          <button id="receiptModalClose" class="btn btn-sm" type="button" data-i18n="modal.close">Close</button>
+        </div>
+      </div>
+      <div id="receiptModalBody"></div>
+    </div>
+  </div>
+
+  <!-- ═══ EDIT ORDER MODAL ═══ -->
+  <div id="editModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal">
+      <div class="panel-head">
+        <div id="editModalTitle" class="panel-title mono">Edit Order</div>
+        <button id="editModalClose" class="btn btn-sm" type="button" data-i18n="modal.close">Close</button>
+      </div>
+      <div class="panel-sub" style="margin-bottom:10px" data-i18n="edit.desc">Only PLANNED orders before dispatch can be edited. Saving re-runs validation and VIGILIA risk planning.</div>
+      <div class="field">
+        <label for="editOrderTextarea" data-i18n="intake.editor_label">Raw Order Payload</label>
+        <textarea id="editOrderTextarea" rows="11" spellcheck="false"></textarea>
+      </div>
+      <div id="editModalBanner" class="banner hidden"></div>
+      <div class="row-actions" style="justify-content:flex-end;margin-top:12px">
+        <button id="editModalCancelBtn" class="btn btn-sm" type="button" data-i18n="modal.close">Close</button>
+        <button id="editModalSaveBtn" class="btn btn-primary btn-sm" type="button" data-i18n="action.save_changes">Save &amp; Re-Plan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ CANCEL / STOP ORDER MODAL ═══ -->
+  <div id="cancelModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal" style="max-width:560px">
+      <div class="panel-head">
+        <div id="cancelModalTitle" class="panel-title mono">Cancel Order</div>
+        <button id="cancelModalClose" class="btn btn-sm" type="button" data-i18n="modal.close">Close</button>
+      </div>
+      <div id="cancelModalDesc" class="panel-sub" style="margin-bottom:12px" data-i18n="cancel.desc">Stopping an order in production sends PackML ABORT to PRAXIS via MQTT with your mandatory reason.</div>
+      <div class="field">
+        <label data-i18n="cancel.mode_label">Stop Mode</label>
+        <select id="cancelModeSelect">
+          <option value="SHORT_CLOSED" data-i18n="cancel.mode_short">SHORT_CLOSED — Partial stop (keep OK parts)</option>
+          <option value="ABORTED" data-i18n="cancel.mode_abort">ABORTED — Full order abort</option>
+        </select>
+      </div>
+      <div class="reason-chips">
+        <button class="chip" type="button" data-reason-chip="PRIORITY_CHANGE">PRIORITY_CHANGE</button>
+        <button class="chip" type="button" data-reason-chip="MATERIAL_SHORTAGE">MATERIAL_SHORTAGE</button>
+        <button class="chip" type="button" data-reason-chip="OPERATOR_ERROR">OPERATOR_ERROR</button>
+        <button class="chip" type="button" data-reason-chip="MAINTENANCE_STOP">MAINTENANCE_STOP</button>
+      </div>
+      <div class="field">
+        <label for="cancelReasonInput" data-i18n="cancel.reason_label">Mandatory Reason (min. 3 chars)</label>
+        <input id="cancelReasonInput" type="text" maxlength="240" data-i18n-placeholder="cancel.reason_placeholder" placeholder="e.g. PRIORITY_CHANGE" />
+      </div>
+      <label id="cancelForceLocalRow" class="checkbox-row hidden">
+        <input id="cancelForceLocalCheck" type="checkbox" />
+        <span data-i18n="cancel.force_local">Force local cancel even if PRAXIS is unreachable</span>
+      </label>
+      <div id="cancelModalBanner" class="banner hidden"></div>
+      <div class="row-actions" style="justify-content:flex-end;margin-top:12px">
+        <button id="cancelModalDismissBtn" class="btn btn-sm" type="button" data-i18n="modal.close">Close</button>
+        <button id="cancelModalConfirmBtn" class="btn btn-danger btn-sm" type="button" data-i18n="action.confirm_cancel">Confirm Stop / Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toastStack" class="toast-stack"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

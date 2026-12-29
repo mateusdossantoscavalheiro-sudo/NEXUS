@@ -1,0 +1,24 @@
+services:
+  nexus:
+    build: .
+    container_name: nexus-aps
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      NEXUS_HOST: "0.0.0.0"
+      NEXUS_PORT: "8050"
+      NEXUS_ERP_DB: "/app/data/nexus_erp.db"
+      NEXUS_AUTH_DB: "/app/data/nexus_auth.db"
+      VIGILIA_API_URL: "${VIGILIA_API_URL:-http://host.docker.internal:8000}"
+      PRAXIS_API_URL: "${PRAXIS_API_URL:-http://host.docker.internal:8003}"
+    ports:
+      - "${NEXUS_PORT:-8050}:8050"
+    volumes:
+      - nexus_data:/app/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+volumes:
+  nexus_data:
