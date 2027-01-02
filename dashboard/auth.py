@@ -159,6 +159,21 @@ def get_client_ip(request_client_host: str | None, headers) -> str:
     return remote
 
 
+def is_local_request(request_client_host: str | None, headers) -> bool:
+    """
+    Returns True only for direct loopback requests (127.0.0.1 / ::1) with no
+    reverse-proxy / tunnel forwarding headers (CF-Connecting-IP, X-Forwarded-For, Forwarded).
+    Matches the IEC 62443 Zone 3 local-admin rule from PRAXIS.
+    """
+    remote = request_client_host or ""
+    if remote not in TRUSTED_LOCAL_PROXIES:
+        return False
+    for hdr in ("cf-connecting-ip", "x-forwarded-for", "forwarded"):
+        if headers.get(hdr):
+            return False
+    return True
+
+
 def check_rate_limit(client_ip: str, username: str) -> bool:
     """Returns True if allowed, False when the per-(IP, username) limit is exceeded."""
     key = f"{client_ip}:{username.strip().lower()}"
@@ -356,6 +371,66 @@ def delete_session(db_path: Path | str, raw_token: str | None) -> None:
     conn = open_auth_db(db_path)
     try:
         conn.execute("DELETE FROM auth_sessions WHERE token_hash = ?", (token_hash,))
+    finally:
+        conn.close()
+
+
+def list_users(db_path: Path | str) -> list[dict]:
+    """Returns all registered user accounts (never exposing password hashes)."""
+    conn = open_auth_db(db_path)
+    try:
+        rows = conn.execute(
+            """
+            SELECT id, username, role, created_at
+            FROM auth_users
+            ORDER BY id ASC
+            """
+        ).fetchall()
+        return [dict(r) for r in rows]
+    finally:
+        conn.close()
+
+
+def delete_user(
+    db_path: Path | str,
+    username: str,
+    *,
+    prevent_last_admin: bool = True,
+) -> dict:
+    """
+    Atomically deletes a user account and revokes all of its active sessions.
+    Raises KeyError if missing, or PermissionError if it is the last remaining admin.
+    """
+    clean_user = username.strip().lower()
+    conn = open_auth_db(db_path)
+    try:
+        conn.execute("BEGIN IMMEDIATE;")
+        row = conn.execute(
+            "SELECT id, username, role FROM auth_users WHERE username = ?",
+            (clean_user,),
+        ).fetchone()
+        if not row:
+            conn.execute("ROLLBACK;")
+            raise KeyError(f"User '{clean_user}' not found.")
+
+        if prevent_last_admin and row["role"] == "admin":
+            admin_count = conn.execute(
+                "SELECT COUNT(*) FROM auth_users WHERE role = 'admin'"
+            ).fetchone()[0]
+            if admin_count <= 1:
+                conn.execute("ROLLBACK;")
+                raise PermissionError("Cannot delete the last remaining admin account.")
+
+        conn.execute("DELETE FROM auth_sessions WHERE user_id = ?", (row["id"],))
+        conn.execute("DELETE FROM auth_users WHERE id = ?", (row["id"],))
+        conn.execute("COMMIT;")
+        return {"id": row["id"], "username": row["username"], "role": row["role"]}
+    except Exception:
+        try:
+            conn.execute("ROLLBACK;")
+        except Exception:
+            pass
+        raise
     finally:
         conn.close()
 

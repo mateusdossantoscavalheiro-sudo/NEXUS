@@ -217,6 +217,56 @@ html, body {
   border-top: 1px solid var(--border);
   padding-top: 14px;
 }
+.auth-mode-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  margin-bottom: 18px;
+}
+.auth-mode-btn {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  padding: 7px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+.auth-mode-btn:hover { color: var(--text); }
+.auth-mode-btn.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--accent-border);
+}
+.auth-mode-btn[data-auth-mode="delete"].active {
+  background: var(--err-soft);
+  color: var(--err);
+  border-color: rgba(251, 113, 133, 0.4);
+}
+.local-note {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--muted);
+  margin-top: 10px;
+  text-align: center;
+}
+.users-grid {
+  display: grid;
+  grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+@media (max-width: 960px) {
+  .users-grid { grid-template-columns: 1fr; }
+}
 
 /* ─── Brand Lockup ────────────────────────────────────────────────────────── */
 .brand { display: flex; align-items: center; gap: 11px; }

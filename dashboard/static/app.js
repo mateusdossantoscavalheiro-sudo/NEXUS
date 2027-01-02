@@ -47,6 +47,7 @@ NOTES=Single customer order executing drilling (8), machining (6), and stamping 
     tracker: "tab.tracker",
     vigilia: "tab.vigilia",
     receipts: "tab.receipts",
+    users: "tab.users",
   };
 
   const state = {
@@ -55,9 +56,12 @@ NOTES=Single customer order executing drilling (8), machining (6), and stamping 
     dict: {},
     user: null,
     needsSetup: false,
+    localRegEnabled: false,
+    authMode: "login", // "login" | "register" | "delete"
     meta: { praxis_mock_enabled: true, items: [], recipes: [] },
     vigilia: null,
     orders: [],
+    users: [],
     selectedOrderId: null,
     selectedDetail: null,
     statusFilter: "ALL",
@@ -128,6 +132,7 @@ NOTES=Single customer order executing drilling (8), machining (6), and stamping 
     });
     const pt = $("pageTitle");
     if (pt) pt.textContent = t(TAB_TITLES[state.activeTab] || "tab.command");
+    if (!state.user) renderAuthModeUI();
   }
 
   function toast(msg, kind = "info") {
@@ -171,15 +176,65 @@ NOTES=Single customer order executing drilling (8), machining (6), and stamping 
   }
 
   // ─── Auth Gate ────────────────────────────────────────────────────────────
-  function showAuthView(needsSetup) {
+  function renderAuthModeUI() {
+    const showTabs = state.localRegEnabled;
+    $("authModeTabs").classList.toggle("hidden", !showTabs);
+    $("authLocalNote").classList.toggle("hidden", !showTabs || state.authMode === "login");
+
+    document.querySelectorAll(".auth-mode-btn").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.authMode === state.authMode);
+    });
+
+    const btn = $("authSubmitBtn");
+    if (state.authMode === "register" && showTabs) {
+      $("authEyebrow").textContent = t("auth.register_eyebrow");
+      $("authTitle").textContent = t("auth.register_title");
+      $("authDesc").textContent = t("auth.register_desc");
+      $("authRoleField").classList.remove("hidden");
+      btn.textContent = t("auth.register_btn");
+      btn.className = "btn btn-primary btn-block";
+    } else if (state.authMode === "delete" && showTabs) {
+      $("authEyebrow").textContent = t("auth.delete_eyebrow");
+      $("authTitle").textContent = t("auth.delete_title");
+      $("authDesc").textContent = t("auth.delete_desc");
+      $("authRoleField").classList.add("hidden");
+      btn.textContent = t("auth.delete_btn");
+      btn.className = "btn btn-danger btn-block";
+    } else if (state.needsSetup && !showTabs) {
+      $("authEyebrow").textContent = t("auth.setup_eyebrow");
+      $("authTitle").textContent = t("auth.setup_title");
+      $("authDesc").textContent = t("auth.setup_desc");
+      $("authRoleField").classList.add("hidden");
+      btn.textContent = t("auth.setup_btn");
+      btn.className = "btn btn-primary btn-block";
+    } else {
+      state.authMode = "login";
+      $("authEyebrow").textContent = t("auth.login_eyebrow");
+      $("authTitle").textContent = t("auth.login_title");
+      $("authDesc").textContent = t("auth.login_desc");
+      $("authRoleField").classList.add("hidden");
+      btn.textContent = t("auth.login_btn");
+      btn.className = "btn btn-primary btn-block";
+    }
+  }
+
+  function showAuthView(needsSetup, localRegEnabled = state.localRegEnabled) {
     state.needsSetup = needsSetup;
+    state.localRegEnabled = Boolean(localRegEnabled);
+    if (!state.localRegEnabled) {
+      state.authMode = "login";
+    } else if (needsSetup) {
+      state.authMode = "register";
+      $("authRoleSelect").value = "admin";
+    }
     $("authScreen").classList.remove("hidden");
     $("appScreen").classList.add("hidden");
-    $("authEyebrow").textContent = t(needsSetup ? "auth.setup_eyebrow" : "auth.login_eyebrow");
-    $("authTitle").textContent = t(needsSetup ? "auth.setup_title" : "auth.login_title");
-    $("authDesc").textContent = t(needsSetup ? "auth.setup_desc" : "auth.login_desc");
-    $("authSubmitBtn").textContent = t(needsSetup ? "auth.setup_btn" : "auth.login_btn");
     $("authBanner").classList.add("hidden");
+    renderAuthModeUI();
+  }
+
+  function isAdmin() {
+    return state.user && state.user.role === "admin";
   }
 
   function showAppView() {
@@ -192,11 +247,13 @@ NOTES=Single customer order executing drilling (8), machining (6), and stamping 
     $("readonlyHint").classList.toggle("hidden", canWrite());
     $("intakeSubmitBtn").disabled = !canWrite();
     $("quickIntakeBtn").disabled = !canWrite();
+    $("navUsersBtn").classList.toggle("hidden", !isAdmin());
   }
 
   async function checkAuthStatus() {
     const res = await fetch("/api/v1/auth/status", { credentials: "same-origin" });
     const data = await res.json();
+    state.localRegEnabled = Boolean(data.local_registration_enabled);
     if (data.authenticated) {
       state.user = { username: data.username, role: data.role };
       showAppView();
@@ -204,7 +261,7 @@ NOTES=Single customer order executing drilling (8), machining (6), and stamping 
       startPolling();
     } else {
       stopPolling();
-      showAuthView(Boolean(data.needs_setup));
+      showAuthView(Boolean(data.needs_setup), state.localRegEnabled);
     }
   }
 
@@ -213,14 +270,26 @@ NOTES=Single customer order executing drilling (8), machining (6), and stamping 
     const username = $("authUsername").value.trim();
     const password = $("authPassword").value;
     const banner = $("authBanner");
-    const endpoint = state.needsSetup ? "/api/v1/auth/setup" : "/api/v1/auth/login";
     $("authSubmitBtn").disabled = true;
+    banner.classList.add("hidden");
+
     try {
+      let endpoint = "/api/v1/auth/login";
+      let payload = { username, password };
+      if (state.authMode === "register" && state.localRegEnabled) {
+        endpoint = "/api/v1/auth/register";
+        payload = { username, password, role: $("authRoleSelect").value };
+      } else if (state.authMode === "delete" && state.localRegEnabled) {
+        endpoint = "/api/v1/auth/delete-self";
+      } else if (state.needsSetup) {
+        endpoint = "/api/v1/auth/setup";
+      }
+
       const res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "same-origin",
-        body: JSON.stringify({ username, password }),
+        body: JSON.stringify(payload),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -229,6 +298,23 @@ NOTES=Single customer order executing drilling (8), machining (6), and stamping 
         banner.classList.remove("hidden");
         return;
       }
+
+      if (state.authMode === "register") {
+        state.needsSetup = false;
+        banner.className = "banner ok";
+        banner.textContent = `${t("auth.register_ok")} ${data.username} (${data.role})`;
+        banner.classList.remove("hidden");
+        $("authPassword").value = "";
+        return;
+      }
+      if (state.authMode === "delete") {
+        banner.className = "banner ok";
+        banner.textContent = `${t("auth.delete_ok")} ${data.username}`;
+        banner.classList.remove("hidden");
+        $("authPassword").value = "";
+        return;
+      }
+
       state.user = { username: data.username, role: data.role };
       $("authPassword").value = "";
       showAppView();
@@ -269,6 +355,10 @@ NOTES=Single customer order executing drilling (8), machining (6), and stamping 
       if (canWrite()) {
         const audRes = await apiFetch("/api/v1/audit");
         if (audRes.ok) state.auditLogs = (await audRes.json()).logs || [];
+      }
+      if (isAdmin()) {
+        const usrRes = await apiFetch("/api/v1/users");
+        if (usrRes.ok) state.users = (await usrRes.json()).users || [];
       }
       if (state.selectedOrderId) {
         const exists = state.orders.some((o) => o.order_id === state.selectedOrderId);
@@ -1123,6 +1213,85 @@ NOTES=Single customer order executing drilling (8), machining (6), and stamping 
       </div>`;
   }
 
+  async function handleAdminCreateUser(e) {
+    e.preventDefault();
+    const banner = $("adminUserBanner");
+    banner.classList.add("hidden");
+    const username = $("newUserName").value.trim();
+    const password = $("newUserPass").value;
+    const role = $("newUserRole").value;
+    try {
+      const res = await apiFetch("/api/v1/users", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, password, role }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        banner.className = "banner err";
+        banner.textContent = data.detail || "Failed to create user";
+        banner.classList.remove("hidden");
+        return;
+      }
+      $("newUserName").value = "";
+      $("newUserPass").value = "";
+      banner.className = "banner ok";
+      banner.textContent = `${t("auth.register_ok")} ${data.username} (${data.role})`;
+      banner.classList.remove("hidden");
+      toast(`User ${data.username} (${data.role}) created`, "ok");
+      await refreshDashboardData(true);
+    } catch (err) {
+      if (err.message !== "Session expired") {
+        banner.className = "banner err";
+        banner.textContent = err.message || "Network error";
+        banner.classList.remove("hidden");
+      }
+    }
+  }
+
+  async function handleAdminDeleteUser(username) {
+    try {
+      const res = await apiFetch(`/api/v1/users/${encodeURIComponent(username)}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast(data.detail || "Failed to delete user", "err");
+        return;
+      }
+      toast(`${t("auth.delete_ok")} ${data.username}`, "warn");
+      await refreshDashboardData(true);
+    } catch (err) {
+      if (err.message !== "Session expired") toast(err.message, "err");
+    }
+  }
+
+  function renderUsers() {
+    if (!isAdmin()) return;
+    $("navCountUsers").textContent = String(state.users.length);
+    const body = $("usersTableBody");
+    if (!body) return;
+    const adminCount = state.users.filter((u) => u.role === "admin").length;
+    body.innerHTML = state.users
+      .map((u) => {
+        const isSelf = state.user && u.username === state.user.username;
+        const isLastAdmin = u.role === "admin" && adminCount <= 1;
+        const disabledAttr = isSelf || isLastAdmin ? "disabled" : "";
+        const roleBadgeCls = u.role === "admin" ? "badge-high" : u.role === "planner" ? "badge-in_production" : "badge-planned";
+        return `
+          <tr>
+            <td class="mono" style="font-weight:600">${escapeHtml(u.username)}${isSelf ? ` <span class="muted">(you)</span>` : ""}</td>
+            <td><span class="badge ${roleBadgeCls}">${escapeHtml(t(`role.${u.role}`, u.role.toUpperCase()))}</span></td>
+            <td class="mono muted">${escapeHtml(u.created_at)}</td>
+            <td><button class="btn btn-danger btn-sm" type="button" data-del-user="${escapeHtml(u.username)}" ${disabledAttr}>${escapeHtml(t("users.delete_btn"))}</button></td>
+          </tr>`;
+      })
+      .join("");
+    body.querySelectorAll("[data-del-user]").forEach((btn) => {
+      btn.addEventListener("click", () => handleAdminDeleteUser(btn.dataset.delUser));
+    });
+  }
+
   function renderAll() {
     if (!state.user) return;
     renderSidebarStatus();
@@ -1133,6 +1302,7 @@ NOTES=Single customer order executing drilling (8), machining (6), and stamping 
     renderTracker();
     renderVigilia();
     renderReceiptsAndAudit();
+    renderUsers();
   }
 
   function updateClock() {
@@ -1146,6 +1316,14 @@ NOTES=Single customer order executing drilling (8), machining (6), and stamping 
 
   function bindEvents() {
     $("authForm").addEventListener("submit", handleAuthSubmit);
+    $("adminCreateUserForm").addEventListener("submit", handleAdminCreateUser);
+    document.querySelectorAll(".auth-mode-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.authMode = btn.dataset.authMode;
+        $("authBanner").classList.add("hidden");
+        renderAuthModeUI();
+      });
+    });
     $("logoutBtn").addEventListener("click", handleLogout);
     $("refreshBtn").addEventListener("click", () => refreshDashboardData(false));
     $("vigiliaRefreshBtn").addEventListener("click", () => refreshDashboardData(false));

@@ -78,6 +78,7 @@ flowchart LR
 | **PRAXIS MES Core** | L3 MES Execution, PackML & 3D Digital Twin | Slate · **Cobalt Blue** · Cell deck | `8003` (WS `5050`, 3D `5173`, MQTT `1884`) |
 | **AETHER** | CMMS, FMEA & Reliability Suite | Maintenance & RPN Companion | `8040` |
 | **NEXUS** | **L4 Order Orchestrator, APS & Fulfillment** | **Graphite / Warm Paper · Copper-Amber · Left rail & Kanban** | **`8050`** |
+| **DROMOS** | L2/L3 Autonomous Intralogistics & AMR Fleet Control Tower | 60 FPS Canvas · VDA 5050 · Andon `WALL_PANEL` | `8060` (MQTT `1885`) |
 
 ---
 
@@ -203,6 +204,56 @@ Using the real automotive benchmark defect rates (`REC-EST-01: 4.0%`, `REC-FUR-0
 
 ---
 
+### 2.8. 4th System Integration — `NEXUS (:8050)` ↔ `PRAXIS (:8003)` ↔ `DROMOS (:8060)`
+
+**DROMOS** (*Autonomous Intralogistics & AMR Fleet Control Tower*) joins the Viraldi ecosystem with **zero breaking changes** to `NEXUS` or `PRAXIS`, turning closed-loop `NEXUS` fulfillment receipts and live `PRAXIS` cell states into real-time **VDA 5050 AMR missions** (OK pickup, `NOK` rework transfer, and `RAW_MATERIAL` Kanban replenishment) plus wall-mounted **Andon panels (`WALL_PANEL`)**.
+
+```text
+NEXUS (:8050)  ──[operator account]──► PRAXIS (:8003)   Creates & dispatches child Work Orders (OPs) automatically
+PRAXIS (:8003) ──[viewer account]────► DROMOS (:8060)   Streams live cell status to wall-mounted Andon panels (WALL_PANEL)
+NEXUS (:8050)  ──[viewer account]────► DROMOS (:8060)   Completed OP receipts trigger REAL AMR missions (OK/NOK/Kanban Pull)
+```
+
+#### Mandatory Account & Least-Privilege Setup (IEC 62443)
+- **Read-only (`viewer`) account in `NEXUS` (`:8050`):** create a dedicated `viewer` user (e.g. `dromos_viewer`) from the **Login screen (`Create Account`, `127.0.0.1` only)** or from **`05 · Users & Access`** when signed in as `admin`. Lets `DROMOS` poll `GET /api/v1/orders` and `GET /api/v1/orders/{order_id}/receipt` via `nexus_session` without write permissions.
+- **Read-only (`viewer`) account in `PRAXIS` (`:8003`):** create a `viewer` account at `http://127.0.0.1:8003/local-admin`. Lets `DROMOS` poll `GET /api/dashboard` (`praxis_session`) every `2s` strictly to mirror live cell status (`IDLE`, `DISPATCHED`, `RUNNING`, `HOLDING`, `COMPLETED`) and segmented `OK` / `NOK` bars on **`WALL_PANEL`** displays.
+- **Operator (`operator`) account in `PRAXIS` (`:8003`):** used by **`NEXUS`** (`PRAXIS_USERNAME` / `PRAXIS_PASSWORD` in `NEXUS/.env` with `PRAXIS_MOCK_ENABLED=false`) so Level 4 orders automatically create and dispatch Level 3 Work Orders (`OP-0059`, `OP-0060`, `OP-0061`, `OP-0062`) in `PRAXIS`.
+
+#### Real-Time Behavior (No Historical Loops)
+- On the first `LIVE` sync after startup, `DROMOS` silently **baselines** already-completed historical `NEXUS` receipts (`source_mode = 'BASELINE'`), preventing AMRs from re-running old orders.
+- **Andon Wall Panels (`WALL_PANEL`)** reflect **only the current live state** of each process (`IDLE` / `0/0` when cells are in standby; never stuck showing old `COMPLETED` OPs).
+- When a `PRAXIS` cell transitions from `IDLE` → `DISPATCHED`/`RUNNING`, raw material is consumed immediately (`praxis_consumed_wos`) and any staged `RAW_MATERIAL` crate disappears — **reconciled** when the `NEXUS` receipt arrives so stock is never double-deducted.
+
+#### Live End-to-End Integration Proof (`PED-2026-TRIO-DROMO`)
+
+| 1. `NEXUS` Command Deck — Live Order Dispatch | 2. `PRAXIS` Batch Execution — Parallel OPs Running |
+| :---: | :---: |
+| ![NEXUS Command Deck showing PED-2026-TRIO-DROMO in production with PRAXIS LIVE](docs/evidence/dromos/nexus_command_deck.png) | ![PRAXIS Work Order Queue showing OP-0059, OP-0060, and OP-0061 running concurrently](docs/evidence/dromos/praxis_running_queue.png) |
+| *`NEXUS` (`:8050`) showing **`PED-2026-TRIO-DROMO`** (`IN PRODUCTION`, `P1`) across `REC-EST-01`, `REC-FUR-01`, and `REC-USI-01` with `PRAXIS :8003 LIVE`.* | *`PRAXIS` (`:8003`) executing the three child Work Orders created by **`nexus`** (`OP-0059`, `OP-0060`, `OP-0061`) at `6 / 15 pcs (40%) RUNNING`.* |
+
+| 3. `DROMOS` Control Tower — Live Andon Wall Panels | 4. `PRAXIS` Completed Queue — Automatic Rework Triggered |
+| :---: | :---: |
+| ![DROMOS Control Tower with live FUR, EST, and USI Andon panels showing RUNNING status](docs/evidence/dromos/dromos_live_andon_panels.jpg) | ![PRAXIS completed queue showing 1 NOK defect on OP-0061 and automatic rework OP-0062](docs/evidence/dromos/praxis_completed_queue.png) |
+| *`DROMOS` (`:8060`) connected live to **`NEXUS`** & **`PRAXIS`** (green LEDs). **`WALL_PANEL`** boards mirror live progress: **`FUR` (`8/15`)**, **`EST` (`9/15`)**, and **`USI` (`8/15`)** — all **`RUNNING`**.* | *`OP-0061` (`REC-USI-01`) recorded **`14 OK / 1 NOK`**, automatically triggering rework **`OP-0062` (`1 / 1 OK`)** alongside **`OP-0060` (`15/15 OK`)** and **`OP-0059` (`15/15 OK`)**.* |
+
+| 5. `NEXUS` Batch Split & Rework Timeline | 6. `DROMOS` Live AMR Execution — Rework & Replenishment |
+| :---: | :---: |
+| ![NEXUS order detail showing completed bars and batch split rework timeline](docs/evidence/dromos/nexus_order_timeline.png) | ![DROMOS AMRs executing live rework and raw material replenishment next to FUR OK boxes](docs/evidence/dromos/dromos_amrs_rework_and_replenish.jpg) |
+| *`NEXUS` order detail confirming **`PED-2026-TRIO-DROMO`** as **`COMPLETED`**: `EST` (`15/15`), `FUR` (`15/15`), `USI` (`15/15`, `1 NOK`), and **`PRIMARY` + `REWORK` timeline**.* | *`AMR #01` transports the **`NOK` KLT tote** to **Rework**, while `AMR #02` & `AMR #03` replenish **`RAW_MATERIAL`**. In **`FUR`**, two **`OK` KLT totes** await pickup (`IDLE 0/0`).* |
+
+#### Official PDF Fulfillment Certificate (`RCP-PED-2026-TRIO-DROMO`)
+- **Customer:** `Viraldi Integrated Line` | **Order:** `PED-2026-TRIO-DROMO` | **Receipt:** `RCP-PED-2026-TRIO-DROMO`
+- **Summary:** Target / OK / NOK **`45 / 45 / 1`** · Rework Rate **`2.17%`** · Lead Time **`226.7s`**
+
+| OP ID | `PRAXIS` Ref | Type | Target | OK | NOK | Duration | Status |
+| :--- | :--- | :--- | :---: | :---: | :---: | :---: | :--- |
+| `OP-PED-2026-TRIO-DROMO-EST-01` | `OP-0059` | `PRIMARY` | 15 | **15** | 0 | `146.8s` | `COMPLETED` |
+| `OP-PED-2026-TRIO-DROMO-FUR-01` | `OP-0060` | `PRIMARY` | 15 | **15** | 0 | `153.1s` | `COMPLETED` |
+| `OP-PED-2026-TRIO-DROMO-USI-01` | `OP-0061` | `PRIMARY` | 15 | **14** | **1** | `157.1s` | `COMPLETED` |
+| `OP-PED-2026-TRIO-DROMO-USI-RW01` | `OP-0062` | `REWORK` | 1 | **1** | 0 | `12.1s` | `COMPLETED` |
+
+---
+
 ## 3. Standardized `.txt` Order Contracts (v1 & v2)
 
 ### Contract v1 — Single Process (`examples/order_PED-2026-0042.txt`)
@@ -306,7 +357,11 @@ Persists SQLite databases in `nexus_data` and connects to host-native `VIGILIA :
 | `POST` | `/api/v1/auth/setup` | Public (once) | Atomic first-time `admin` creation (`BEGIN IMMEDIATE`). |
 | `POST` | `/api/v1/auth/login` | Public (5/min) | Argon2id verification + opaque `HttpOnly` cookie. |
 | `POST` | `/api/v1/auth/logout` | Cookie | Revokes session hash and clears cookie. |
+| `POST` | `/api/v1/auth/register` | Local `127.0.0.1` only (5/min) | Creates a new account (`viewer` default, `operator`, `planner`, `admin`) from the login screen; returns `403` behind proxies/tunnels. |
+| `POST` | `/api/v1/auth/delete-self` | Local `127.0.0.1` only (5/min) | Permanently deletes an account after verifying its own password (blocks deleting the last remaining `admin`). |
+| `GET` | `/api/v1/users` | `admin` | Lists registered accounts (`id`, `username`, `role`, `created_at` — never hashes). |
 | `POST` | `/api/v1/users` | `admin` | Provisions `admin`, `planner`, `operator`, or `viewer` users. |
+| `DELETE` | `/api/v1/users/{username}` | `admin` | Deletes an account and immediately revokes all active sessions (blocks self and last `admin`). |
 | `GET` | `/api/v1/meta` | `require_auth` | Active catalog SKUs, recipes, and mock/live bridge flags. |
 | `GET` | `/api/v1/vigilia/health` | `require_auth` | Live or fallback read-only `VIGILIA` health snapshot. |
 | `POST` | `/api/v1/orders/upload-txt` | `admin` / `planner` | Validates `.txt` v1/v2 (`422` invalid, `409` duplicate) and plans OPs. |
@@ -326,6 +381,9 @@ Persists SQLite databases in `nexus_data` and connects to host-native `VIGILIA :
 ## 6. Cybersecurity Baseline & Automated Validation
 
 - **Hardened baseline inherited from `VIGILIA`:** isolated `nexus_auth.db` (`WAL` mode), **Argon2id** (PBKDF2-HMAC-SHA256 fallback), SHA-256 hashed opaque session tokens, `HttpOnly`/`SameSite=lax`/`Secure` cookies, proxy-aware `5/min` rate limiting, atomic `BEGIN IMMEDIATE` setup lock, strict CSP/security headers, XSS-escaped printable HTML receipts, and mandatory reason auditing on cancellations.
+- **User Management (Create & Delete Accounts):**
+  - **Login screen (`Sign In | Create Account | Delete Account`):** available strictly on direct local loopback (`127.0.0.1` / `::1`) with zero proxy headers (`CF-Connecting-IP`, `X-Forwarded-For`, `Forwarded` return **`403 Forbidden`**). Lets you spin up a read-only **`viewer`** account (e.g. for **`DROMOS`** or external monitors) or remove an account by verifying its password.
+  - **Admin panel (`05 · Users & Access`):** visible in the sidebar when logged in as `admin` to list registered accounts, create new users with explicit roles (`viewer`, `operator`, `planner`, `admin`), and delete accounts with immediate session revocation (`ON DELETE CASCADE`). Protected against deleting your own active session or the last remaining `admin`.
 - **Zero breaking changes across sibling repos:** `VIGILIA`, `VECTIS`, `AETHER`, and `PRAXIS` execution logic remain untouched (only `PRAXIS` default port moved from `8000` → `8003` to avoid collision).
 - **Run full automated tests:**
   ```powershell

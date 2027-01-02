@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="stylesheet" href="/static/styles.css?v=20270101" />
 </head>
 <body>
   <!-- ═══ SPLIT-SCREEN AUTH GATE ═══ -->
@@ -53,6 +53,12 @@
       </div>
 
       <div class="auth-form-wrap">
+        <div id="authModeTabs" class="auth-mode-tabs hidden">
+          <button class="auth-mode-btn active" data-auth-mode="login" type="button" data-i18n="auth.tab_login">Sign In</button>
+          <button class="auth-mode-btn" data-auth-mode="register" type="button" data-i18n="auth.tab_register">Create Account</button>
+          <button class="auth-mode-btn" data-auth-mode="delete" type="button" data-i18n="auth.tab_delete">Delete Account</button>
+        </div>
+
         <div id="authEyebrow" class="eyebrow" data-i18n="auth.login_eyebrow">SECURE COMMAND GATEWAY · ARGON2ID</div>
         <h1 id="authTitle" data-i18n="auth.login_title">Sign In to NEXUS</h1>
         <p id="authDesc" class="desc" data-i18n="auth.login_desc">Authenticate to orchestrate customer orders.</p>
@@ -66,9 +72,19 @@
             <label for="authPassword" data-i18n="auth.password">Password</label>
             <input id="authPassword" type="password" autocomplete="current-password" required />
           </div>
+          <div id="authRoleField" class="field hidden">
+            <label for="authRoleSelect" data-i18n="users.col_role">Role</label>
+            <select id="authRoleSelect">
+              <option value="viewer" data-i18n="users.role_viewer">viewer — Read-only (DROMOS / external companions)</option>
+              <option value="operator" data-i18n="users.role_operator">operator — Cell execution view</option>
+              <option value="planner" data-i18n="users.role_planner">planner — Upload, edit &amp; dispatch orders</option>
+              <option value="admin" data-i18n="users.role_admin">admin — Full system &amp; user control</option>
+            </select>
+          </div>
           <button id="authSubmitBtn" type="submit" class="btn btn-primary btn-block" data-i18n="auth.login_btn">Authenticate</button>
         </form>
 
+        <div id="authLocalNote" class="local-note hidden" data-i18n="auth.local_only_hint">Local loopback (127.0.0.1) only · Proxy headers blocked (403)</div>
         <div id="authBanner" class="banner hidden"></div>
       </div>
 
@@ -135,6 +151,14 @@
               <span data-i18n="tab.receipts">Receipts</span>
             </span>
             <span id="navCountReceipts" class="nav-count">0</span>
+          </button>
+
+          <button id="navUsersBtn" class="nav-item hidden" data-tab="users" type="button">
+            <span class="nav-item-left">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="9" cy="7" r="4"></circle><path d="M3 21v-2a4 4 0 014-4h4a4 4 0 014 4v2"></path><path d="M16 11h6m-3-3v6"></path></svg>
+              <span data-i18n="tab.users">Users</span>
+            </span>
+            <span id="navCountUsers" class="nav-count">0</span>
           </button>
         </nav>
       </div>
@@ -341,6 +365,62 @@
             </div>
           </div>
         </section>
+        <!-- VIEW 6 · USER MANAGEMENT (ADMIN ONLY) -->
+        <section id="panel-users" class="view-panel hidden">
+          <div class="users-grid">
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <div class="panel-title" data-i18n="users.create_title">Create User Account</div>
+                  <div class="panel-sub" data-i18n="users.create_desc">Provision viewer, operator, planner, or admin accounts.</div>
+                </div>
+              </div>
+              <form id="adminCreateUserForm">
+                <div class="field">
+                  <label for="newUserName" data-i18n="auth.username">Username</label>
+                  <input id="newUserName" type="text" minlength="3" required autocomplete="off" placeholder="e.g. dromos_viewer" />
+                </div>
+                <div class="field">
+                  <label for="newUserPass" data-i18n="auth.password">Password</label>
+                  <input id="newUserPass" type="password" minlength="6" required autocomplete="new-password" />
+                </div>
+                <div class="field">
+                  <label for="newUserRole" data-i18n="users.col_role">Role</label>
+                  <select id="newUserRole">
+                    <option value="viewer" data-i18n="users.role_viewer">viewer — Read-only (DROMOS / external companions)</option>
+                    <option value="operator" data-i18n="users.role_operator">operator — Cell execution view</option>
+                    <option value="planner" data-i18n="users.role_planner">planner — Upload, edit &amp; dispatch orders</option>
+                    <option value="admin" data-i18n="users.role_admin">admin — Full system &amp; user control</option>
+                  </select>
+                </div>
+                <button type="submit" class="btn btn-primary btn-block" data-i18n="users.create_btn">Create Account</button>
+              </form>
+              <div id="adminUserBanner" class="banner hidden"></div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <div class="panel-title" data-i18n="users.list_title">Registered Accounts</div>
+                  <div class="panel-sub" data-i18n="users.list_desc">Deleting an account immediately revokes all active sessions.</div>
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th data-i18n="auth.username">Username</th>
+                      <th data-i18n="users.col_role">Role</th>
+                      <th data-i18n="users.col_created">Created (UTC)</th>
+                      <th data-i18n="orders.col_actions">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="usersTableBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
       </main>
     </div>
   </div>
@@ -419,6 +499,6 @@
 
   <div id="toastStack" class="toast-stack"></div>
 
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js?v=20270101"></script>
 </body>
 </html>

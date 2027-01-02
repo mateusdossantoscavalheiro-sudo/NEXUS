@@ -100,6 +100,11 @@ class CreateUserRequest(BaseModel):
     role: str = "viewer"
 
 
+class DeleteSelfRequest(BaseModel):
+    username: str
+    password: str
+
+
 class DispatchRequest(BaseModel):
     fault_rate: float | None = Field(default=None, ge=0.0, le=1.0)
 
@@ -170,6 +175,16 @@ def require_admin(user: dict[str, Any] = Depends(require_auth)) -> dict[str, Any
     return user
 
 
+def require_local_only(request: Request) -> None:
+    """Blocks external / tunneled access to login-screen self-service account routes."""
+    host = request.client.host if request.client else None
+    if not auth.is_local_request(host, request.headers):
+        raise HTTPException(
+            status_code=403,
+            detail="Local loopback access (127.0.0.1) only — proxy headers rejected.",
+        )
+
+
 async def _praxis_poll_loop() -> None:
     """Background task polling PRAXIS GET /api/dashboard when live mode is active."""
     while True:
@@ -227,6 +242,8 @@ async def security_headers_middleware(request: Request, call_next):
         "font-src 'self' https://fonts.gstatic.com; "
         "connect-src 'self'"
     )
+    if request.url.path == "/" or request.url.path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-store, must-revalidate"
     return response
 
 
@@ -246,6 +263,10 @@ def auth_status(request: Request):
     init_erp_db(CONFIG.erp_db)
     auth.init_auth_db(CONFIG.auth_db)
     needs_setup = auth.needs_initial_setup(CONFIG.auth_db)
+    local_ok = auth.is_local_request(
+        request.client.host if request.client else None,
+        request.headers,
+    )
     token = request.cookies.get(auth.SESSION_COOKIE_NAME)
     user = auth.get_session_user(CONFIG.auth_db, token)
     if user:
@@ -254,12 +275,14 @@ def auth_status(request: Request):
             "authenticated": True,
             "username": user["username"],
             "role": user["role"],
+            "local_registration_enabled": local_ok,
         }
     return {
         "needs_setup": needs_setup,
         "authenticated": False,
         "username": None,
         "role": None,
+        "local_registration_enabled": local_ok,
     }
 
 
@@ -310,6 +333,67 @@ def auth_logout(request: Request, response: Response):
     return {"authenticated": False}
 
 
+@app.post("/api/v1/auth/register", dependencies=[Depends(require_local_only)])
+def auth_register(body: CreateUserRequest, request: Request):
+    """Creates a new account from the login screen (strictly restricted to local 127.0.0.1)."""
+    auth.init_auth_db(CONFIG.auth_db)
+    client_ip = auth.get_client_ip(request.client.host if request.client else None, request.headers)
+    if not auth.check_rate_limit(client_ip, f"reg:{body.username}"):
+        raise HTTPException(status_code=429, detail="Too many registration attempts. Try again in 1 minute.")
+    try:
+        user = auth.create_user(CONFIG.auth_db, body.username, body.password, body.role)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    auth.clear_rate_limit(client_ip, f"reg:{body.username}")
+    auth.log_audit(
+        CONFIG.auth_db,
+        user["username"],
+        client_ip,
+        "auth_register",
+        target_id=user["username"],
+        details=f"role={user['role']} (local loopback)",
+    )
+    return {"created": True, **user}
+
+
+@app.post("/api/v1/auth/delete-self", dependencies=[Depends(require_local_only)])
+def auth_delete_self(body: DeleteSelfRequest, request: Request, response: Response):
+    """Deletes an account from the login screen after verifying its own password (127.0.0.1 only)."""
+    client_ip = auth.get_client_ip(request.client.host if request.client else None, request.headers)
+    if not auth.check_rate_limit(client_ip, f"del:{body.username}"):
+        raise HTTPException(status_code=429, detail="Too many attempts. Try again in 1 minute.")
+    verified = auth.authenticate_user(CONFIG.auth_db, body.username, body.password)
+    if not verified:
+        auth.log_audit(CONFIG.auth_db, body.username.strip().lower(), client_ip, "auth_delete_failed")
+        raise HTTPException(status_code=401, detail="Invalid username or password")
+    try:
+        deleted = auth.delete_user(CONFIG.auth_db, verified["username"], prevent_last_admin=True)
+    except PermissionError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+    auth.clear_rate_limit(client_ip, f"del:{body.username}")
+    current_token = request.cookies.get(auth.SESSION_COOKIE_NAME)
+    current_user = auth.get_session_user(CONFIG.auth_db, current_token)
+    if current_token and (current_user is None or current_user["username"] == deleted["username"]):
+        _clear_session_cookie(response)
+    auth.log_audit(
+        CONFIG.auth_db,
+        deleted["username"],
+        client_ip,
+        "auth_delete_self",
+        target_id=deleted["username"],
+        details=f"role={deleted['role']} (local loopback)",
+    )
+    return {"deleted": True, **deleted}
+
+
+@app.get("/api/v1/users")
+def list_users(_admin: dict = Depends(require_admin)):
+    return {"users": auth.list_users(CONFIG.auth_db)}
+
+
 @app.post("/api/v1/users")
 def create_user(body: CreateUserRequest, request: Request, admin: dict = Depends(require_admin)):
     try:
@@ -326,6 +410,30 @@ def create_user(body: CreateUserRequest, request: Request, admin: dict = Depends
         details=f"role={user['role']}",
     )
     return user
+
+
+@app.delete("/api/v1/users/{username}")
+def delete_user_endpoint(username: str, request: Request, admin: dict = Depends(require_admin)):
+    clean_target = username.strip().lower()
+    if clean_target == admin["username"]:
+        raise HTTPException(status_code=409, detail="You cannot delete your currently signed-in account.")
+    try:
+        deleted = auth.delete_user(CONFIG.auth_db, clean_target, prevent_last_admin=True)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except PermissionError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+    client_ip = auth.get_client_ip(request.client.host if request.client else None, request.headers)
+    auth.log_audit(
+        CONFIG.auth_db,
+        admin["username"],
+        client_ip,
+        "user_delete",
+        target_id=deleted["username"],
+        details=f"role={deleted['role']}",
+    )
+    return {"deleted": True, **deleted}
 
 
 # ─── Metadata & Read-Only Advisor ────────────────────────────────────────────
